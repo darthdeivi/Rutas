@@ -20,7 +20,7 @@ button{font:inherit;cursor:pointer}
 .item{display:flex;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .item .main{flex:1;text-align:left;border:0;background:none;color:var(--ink);font-size:17px;padding:16px;display:flex;justify-content:space-between;gap:8px}
 .n{color:var(--mute);font-size:13px}
-.del{border:0;background:none;color:var(--danger);font-size:20px;padding:0 16px}
+.del{border:0;background:none;color:var(--danger);font-size:20px;padding:0 12px}
 .add{display:flex;gap:8px;margin-top:16px}
 input,select,textarea{width:100%;padding:11px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit}
 .add button{border:0;background:var(--acc);color:#fff;border-radius:12px;padding:0 18px}
@@ -28,13 +28,31 @@ input,select,textarea{width:100%;padding:11px;border-radius:10px;border:1px soli
 .tools button{border:0;background:none;color:var(--mute);font-size:14px;text-decoration:underline}
 .empty{color:var(--mute);padding:20px;text-align:center}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
 label{font-size:12px;color:var(--mute);display:block;margin-bottom:3px}
 .bar{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
-.bar button,.bar label.btn{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:9px 12px;font-size:14px;margin:0}
-.bar .on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.bar button,.bar label.btn,.ovbar button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:9px 12px;font-size:14px;margin:0}
+.bar .on,.ovbar .on{background:var(--acc);color:#fff;border-color:var(--acc)}
 #map{height:380px;border-radius:14px;border:1px solid var(--line)}
 .hint{font-size:13px;color:var(--mute);margin:6px 0 0}
 .pin{font-size:22px;line-height:1}
+.rcard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:12px}
+.rtop{display:flex;align-items:center}
+.rname{flex:1;text-align:left;border:0;background:none;color:var(--ink);font-size:18px;font-weight:600;padding:0 0 4px}
+.rmeta{color:var(--mute);font-size:14px;margin-bottom:10px;cursor:pointer}
+.miniwrap{position:relative;isolation:isolate}
+.mini{height:150px;border-radius:10px;overflow:hidden}
+.mini.none{display:flex;align-items:center;justify-content:center;background:var(--acc2);color:var(--mute);font-size:13px}
+.cover{position:absolute;inset:0;z-index:1000;cursor:zoom-in}
+.addr{width:100%;border:0;background:var(--acc);color:#fff;border-radius:12px;padding:14px;font-size:16px}
+.ghost{width:100%;border:1px solid var(--line);background:none;color:var(--ink);border-radius:12px;padding:14px;font-size:16px}
+.form{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;display:grid;gap:10px;margin-top:4px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#ov{position:fixed;inset:0;z-index:2000;background:var(--bg);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px)}
+.ovbar{display:flex;gap:8px;align-items:center;padding:10px 12px}
+.ovbar strong{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#bigmap{flex:1}
+#ov .hint{padding:6px 12px;margin:0}
 </style>
 </head>
 <body>
@@ -55,123 +73,196 @@ D.forEach(function(p){p.towns=p.towns.map(function(t){return typeof t==="string"
 function save(){try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){}}
 var $=function(i){return document.getElementById(i)};
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
-var p=-1,t=-1,r=-1,editing=false,map=null,line=null,mk=null,mode="";
+function fmt(d){return d?d.split("-").reverse().join("/"):""}
+var p=-1,t=-1,r=-1,editing=false,map=null,line=null,mk=null,mode="",minis=[];
 
 function render(){
+  minis.forEach(function(m){m.remove()});minis=[];
   if(map){map.remove();map=null}
   mode="";
-  var view=$("view"),items,title,sub,ph;
-  if(p<0){items=D;title="Rutas de montaña";sub="Elige un lugar";ph="Nuevo lugar (p. ej. Segovia)"}
-  else if(t<0){items=D[p].towns;title=D[p].name;sub="Elige una localidad";ph="Nueva localidad"}
-  else if(r<0){items=D[p].towns[t].routes;title=D[p].towns[t].name;sub=D[p].name+" · rutas";ph="Nueva ruta"}
-  else{routeView();return}
-  $("back").hidden=p<0;$("title").textContent=title;$("sub").textContent=sub;
+  if(p>=0&&t>=0&&r<0){routesView();return}
+  if(r>=0){routeView();return}
+  var items=p<0?D:D[p].towns;
+  $("back").hidden=p<0;$("title").textContent=p<0?"Rutas de montaña":D[p].name;
+  $("sub").textContent=p<0?"Elige un lugar":"Elige una localidad";
   $("tools").hidden=false;$("edit").textContent=editing?"Terminar edición":"Editar / borrar";
   var h='<div class="list">';
   if(!items.length)h='<div class="empty">Aún no hay nada. Añade el primero abajo.</div><div class="list">';
   items.forEach(function(it,i){
-    var n=it.name,c=p<0?it.towns.length+" localidades":t<0?it.routes.length+" rutas":(it.dist?it.dist+" km":"");
-    h+='<div class="item"><button class="main" data-o="'+i+'"><span>'+esc(n)+'</span><span class="n">'+c+' ›</span></button>'+(editing?'<button class="del" data-d="'+i+'" aria-label="Borrar">✕</button>':"")+'</div>';
+    var c=p<0?it.towns.length+" localidades":it.routes.length+" rutas";
+    h+='<div class="item"><button class="main" data-o="'+i+'"><span>'+esc(it.name)+'</span><span class="n">'+c+' ›</span></button>'+(editing?'<button class="del" data-d="'+i+'" aria-label="Borrar">✕</button>':"")+'</div>';
   });
-  h+='</div><div class="add"><input id="inp" maxlength="60" placeholder="'+ph+'"><button id="addBtn">Añadir</button></div>';
-  view.innerHTML=h;
-  view.onclick=function(e){
+  h+='</div><div class="add"><input id="inp" maxlength="60" placeholder="'+(p<0?"Nuevo lugar (p. ej. Segovia)":"Nueva localidad")+'"><button id="addBtn">Añadir</button></div>';
+  $("view").innerHTML=h;
+  $("view").onclick=function(e){
     var o=e.target.closest("[data-o]"),d=e.target.closest("[data-d]");
-    if(o){var i=+o.dataset.o;if(p<0)p=i;else if(t<0)t=i;else r=i;editing=false;render()}
-    if(d){var j=+d.dataset.d;if(p<0)D.splice(j,1);else if(t<0)D[p].towns.splice(j,1);else D[p].towns[t].routes.splice(j,1);save();render()}
+    if(o){var i=+o.dataset.o;if(p<0)p=i;else t=i;editing=false;render()}
+    if(d){var j=+d.dataset.d;if(p<0)D.splice(j,1);else D[p].towns.splice(j,1);save();render()}
   };
   $("addBtn").onclick=add;
   $("inp").onkeydown=function(e){if(e.key==="Enter")add()};
 }
 function add(){
   var v=$("inp").value.trim();if(!v)return;
-  if(p<0)D.push({name:v,towns:[]});
-  else if(t<0)D[p].towns.push({name:v,routes:[]});
-  else{D[p].towns[t].routes.push({name:v,dist:"",desn:"",diff:"Media",notes:"",track:[],marks:[]});r=D[p].towns[t].routes.length-1}
+  if(p<0)D.push({name:v,towns:[]});else D[p].towns.push({name:v,routes:[]});
   save();render();
 }
 $("back").onclick=function(){if(r>=0)r=-1;else if(t>=0)t=-1;else p=-1;editing=false;render()};
 $("edit").onclick=function(){editing=!editing;render()};
 
-function cur(){return D[p].towns[t].routes[r]}
-function routeView(){
-  var R=cur();
-  $("back").hidden=false;$("title").textContent=R.name;$("sub").textContent=D[p].towns[t].name+" · "+D[p].name;$("tools").hidden=true;
-  $("view").onclick=null;
-  var dif=["Fácil","Media","Difícil"].map(function(x){return '<option'+(R.diff===x?" selected":"")+'>'+x+'</option>'}).join("");
-  $("view").innerHTML=
-   '<div class="grid"><div><label>Nombre</label><input id="f_name" value="'+esc(R.name)+'"></div><div><label>Dificultad</label><select id="f_diff">'+dif+'</select></div>'+
-   '<div><label>Distancia (km)</label><input id="f_dist" type="number" step="0.1" value="'+esc(R.dist)+'"></div><div><label>Desnivel + (m)</label><input id="f_desn" type="number" value="'+esc(R.desn)+'"></div></div>'+
-   '<label>Notas</label><textarea id="f_notes" rows="3">'+esc(R.notes)+'</textarea>'+
-   '<div class="bar"><label class="btn">Importar GPX<input id="gpx" type="file" accept=".gpx" hidden></label><button id="bDraw">Trazar ruta</button><button id="bNote">Anotar</button><button id="bClear">Borrar trazado</button></div>'+
-   '<div id="map"></div><p class="hint" id="hint">Cambia de capa con el icono de arriba a la derecha del mapa.</p>'+
-   '<p class="hint"><button class="del" id="delR" style="padding:0">Borrar esta ruta</button></p>';
-  ["name","diff","dist","desn","notes"].forEach(function(k){
-    $("f_"+k).onchange=function(){cur()[k]=this.value;save();if(k==="name")$("title").textContent=this.value};
+/* ---------- GPX ---------- */
+function parseGpx(txt){
+  var x=new DOMParser().parseFromString(txt,"application/xml");
+  var pts=x.getElementsByTagName("trkpt");if(!pts.length)pts=x.getElementsByTagName("rtept");
+  if(!pts.length)return null;
+  var track=[].map.call(pts,function(q){var el=q.getElementsByTagName("ele")[0];return[+q.getAttribute("lat"),+q.getAttribute("lon"),el?+el.textContent:null]});
+  var marks=[].map.call(x.getElementsByTagName("wpt"),function(w){var n=w.getElementsByTagName("name")[0];return{lat:+w.getAttribute("lat"),lon:+w.getAttribute("lon"),text:n?n.textContent:"Punto"}});
+  var trk=x.getElementsByTagName("trk")[0],nm=trk&&trk.getElementsByTagName("name")[0];
+  var tm=pts[0].getElementsByTagName("time")[0],date=tm?tm.textContent.slice(0,10):"";
+  return{track:track,marks:marks,name:nm?nm.textContent.trim():"",date:/^\d{4}-\d\d-\d\d$/.test(date)?date:""};
+}
+function hav(a,b){var k=Math.PI/180,x=(b[0]-a[0])*k,y=(b[1]-a[1])*k,s=Math.sin(x/2)*Math.sin(x/2)+Math.cos(a[0]*k)*Math.cos(b[0]*k)*Math.sin(y/2)*Math.sin(y/2);return 12742*Math.asin(Math.sqrt(s))}
+function stats(T){
+  var d=0,up=0,ref=null,hasE=false;
+  for(var i=1;i<T.length;i++)d+=hav(T[i-1],T[i]);
+  T.forEach(function(x){if(x[2]!=null){hasE=true;if(ref===null)ref=x[2];else if(Math.abs(x[2]-ref)>=5){if(x[2]>ref)up+=x[2]-ref;ref=x[2]}}});
+  return{dist:T.length>1?Math.round(d*10)/10:"",desn:hasE?Math.round(up):""};
+}
+
+/* ---------- Lista de rutas ---------- */
+function routesView(){
+  var rs=D[p].towns[t].routes;
+  $("back").hidden=false;$("title").textContent=D[p].towns[t].name;$("sub").textContent=D[p].name+" · rutas";
+  $("tools").hidden=false;$("edit").textContent=editing?"Terminar edición":"Editar / borrar";
+  var h=rs.length?"":'<div class="empty">Aún no hay rutas. Añade la primera.</div>';
+  rs.forEach(function(R,i){
+    var meta=[R.dist!==""&&R.dist!=null?R.dist+" km":"",R.desn!==""&&R.desn!=null?"↑ "+R.desn+" m":"",fmt(R.date)].filter(Boolean).join(" · ");
+    h+='<div class="rcard"><div class="rtop"><button class="rname" data-o="'+i+'">'+esc(R.name||"Ruta sin nombre")+'</button>'+(editing?'<button class="del" data-d="'+i+'" aria-label="Borrar">✕</button>':"")+'</div>'+
+      '<div class="rmeta" data-o="'+i+'">'+(meta||"Sin datos")+'</div>'+
+      (R.track&&R.track.length>1?'<div class="miniwrap"><div class="mini" id="mini'+i+'"></div><div class="cover" data-z="'+i+'"></div></div>':'<div class="mini none">Sin recorrido GPX</div>')+'</div>';
   });
-  $("delR").onclick=function(){if(confirm("¿Borrar esta ruta?")){D[p].towns[t].routes.splice(r,1);r=-1;save();render()}};
-  $("gpx").onchange=importGpx;
-  $("bDraw").onclick=function(){setMode("draw")};
-  $("bNote").onclick=function(){setMode("note")};
-  $("bClear").onclick=function(){if(confirm("¿Borrar el trazado?")){R.track=[];recalc();drawLine();save()}};
-  mapInit();
+  h+='<button class="addr" id="addR">+ Añadir ruta</button><div id="formWrap"></div>';
+  $("view").innerHTML=h;
+  $("view").onclick=function(e){
+    var o=e.target.closest("[data-o]"),d=e.target.closest("[data-d]"),z=e.target.closest("[data-z]");
+    if(z){openBig(+z.dataset.z);return}
+    if(d){rs.splice(+d.dataset.d,1);save();render();return}
+    if(o){r=+o.dataset.o;editing=false;render();return}
+    if(e.target.id==="addR")showForm();
+    if(e.target.id==="n_cancel")render();
+    if(e.target.id==="n_ok")saveNew();
+  };
+  rs.forEach(function(R,i){
+    if(!(R.track&&R.track.length>1))return;
+    var m=L.map("mini"+i,{zoomControl:false,dragging:false,scrollWheelZoom:false,doubleClickZoom:false,boxZoom:false,keyboard:false,touchZoom:false,tap:false});
+    m.attributionControl.setPrefix(false);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OSM"}).addTo(m);
+    var pl=L.polyline(R.track.map(function(x){return[x[0],x[1]]}),{color:"#d9480f",weight:3}).addTo(m);
+    m.fitBounds(pl.getBounds(),{padding:[12,12]});minis.push(m);
+  });
 }
-function setMode(m){
-  mode=mode===m?"":m;
-  $("bDraw").className=mode==="draw"?"on":"";$("bNote").className=mode==="note"?"on":"";
-  $("hint").textContent=mode==="draw"?"Pulsa en el mapa para ir añadiendo puntos al recorrido.":mode==="note"?"Pulsa en el mapa donde quieras dejar una anotación.":"Cambia de capa con el icono de arriba a la derecha del mapa.";
+function showForm(){
+  $("addR").hidden=true;
+  $("formWrap").innerHTML='<div class="form"><div><label>Nombre</label><input id="n_name" maxlength="80"></div>'+
+   '<div class="grid3"><div><label>Distancia (km)</label><input id="n_dist" type="number" step="0.1"></div><div><label>Desnivel + (m)</label><input id="n_desn" type="number"></div><div><label>Fecha</label><input id="n_date" type="date"></div></div>'+
+   '<div><label>Archivo GPX</label><input id="n_gpx" type="file" accept=".gpx"></div>'+
+   '<div class="row"><button class="addr" id="n_ok">Guardar ruta</button><button class="ghost" id="n_cancel">Cancelar</button></div></div>';
 }
-function mapInit(){
-  var R=cur();
+function saveNew(){
+  var f=$("n_gpx").files[0];
+  function finish(g){
+    var R={name:$("n_name").value.trim(),dist:$("n_dist").value,desn:$("n_desn").value,date:$("n_date").value,diff:"Media",notes:"",track:[],marks:[]};
+    if(g){R.track=g.track;R.marks=g.marks;var s=stats(g.track);
+      if(R.dist==="")R.dist=s.dist;if(R.desn==="")R.desn=s.desn;if(!R.name)R.name=g.name;if(!R.date)R.date=g.date}
+    D[p].towns[t].routes.push(R);save();render();
+  }
+  if(!f){finish(null);return}
+  var rd=new FileReader();
+  rd.onload=function(){var g=parseGpx(rd.result);if(!g){alert("No se encontró ningún recorrido en el GPX.");return}finish(g)};
+  rd.readAsText(f);
+}
+
+/* ---------- Mapa interactivo ---------- */
+function mapInit(id,R){
   var osm=L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"});
   var topo=L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",{maxZoom:17,attribution:"© OpenTopoMap, © OpenStreetMap"});
   var sat=L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",{maxZoom:18,attribution:"Esri"});
-  map=L.map("map",{layers:[topo]}).setView([40.4,-3.7],8);
+  map=L.map(id,{layers:[topo]}).setView([40.4,-3.7],8);
   L.control.layers({"Terreno (topográfico)":topo,"Calles (OSM)":osm,"Satélite":sat}).addTo(map);
   line=L.polyline([],{color:"#d9480f",weight:4}).addTo(map);
   mk=L.layerGroup().addTo(map);
-  drawLine(true);
-  R.marks.forEach(addMark);
+  drawLine(R,true);
+  R.marks.forEach(function(m){addMark(m,R)});
   map.on("click",function(e){
-    var R=cur();
-    if(mode==="draw"){R.track.push([e.latlng.lat,e.latlng.lng,null]);recalc();drawLine();save()}
-    else if(mode==="note"){var tx=prompt("Anotación:");if(tx){var m={lat:e.latlng.lat,lon:e.latlng.lng,text:tx};R.marks.push(m);addMark(m);save()}}
+    if(mode==="draw"){R.track.push([e.latlng.lat,e.latlng.lng,null]);recalc(R);drawLine(R)}
+    else if(mode==="note"){var tx=prompt("Anotación:");if(tx){var m={lat:e.latlng.lat,lon:e.latlng.lng,text:tx};R.marks.push(m);addMark(m,R);save()}}
   });
 }
-function drawLine(fit){
-  var R=cur();line.setLatLngs(R.track.map(function(x){return[x[0],x[1]]}));
+function drawLine(R,fit){
+  line.setLatLngs(R.track.map(function(x){return[x[0],x[1]]}));
   if(fit){if(R.track.length>1)map.fitBounds(line.getBounds(),{padding:[20,20]});else if(R.marks.length)map.setView([R.marks[0].lat,R.marks[0].lon],13)}
 }
-function addMark(m){
-  var el=document.createElement("div");
-  var tx=document.createElement("div");tx.textContent=m.text;
-  var b=document.createElement("button");b.textContent="Borrar";b.style.marginTop="6px";
-  el.appendChild(tx);el.appendChild(b);
+function addMark(m,R){
+  var el=document.createElement("div"),tx=document.createElement("div"),b=document.createElement("button");
+  tx.textContent=m.text;b.textContent="Borrar";b.style.marginTop="6px";el.appendChild(tx);el.appendChild(b);
   var mm=L.marker([m.lat,m.lon],{icon:L.divIcon({html:"📍",className:"pin",iconSize:[24,24],iconAnchor:[12,22]})}).bindPopup(el);
-  b.onclick=function(){var R=cur();R.marks.splice(R.marks.indexOf(m),1);mk.removeLayer(mm);save()};
+  b.onclick=function(){R.marks.splice(R.marks.indexOf(m),1);mk.removeLayer(mm);save()};
   mm.addTo(mk);
 }
-function hav(a,b){var k=Math.PI/180,x=(b[0]-a[0])*k,y=(b[1]-a[1])*k,s=Math.sin(x/2)*Math.sin(x/2)+Math.cos(a[0]*k)*Math.cos(b[0]*k)*Math.sin(y/2)*Math.sin(y/2);return 12742*Math.asin(Math.sqrt(s))}
-function recalc(){
-  var R=cur(),T=R.track,d=0,up=0,ref=null,hasE=false;
-  for(var i=1;i<T.length;i++)d+=hav(T[i-1],T[i]);
-  T.forEach(function(x){if(x[2]!=null){hasE=true;if(ref===null)ref=x[2];else if(Math.abs(x[2]-ref)>=5){if(x[2]>ref)up+=x[2]-ref;ref=x[2]}}});
-  R.dist=T.length>1?Math.round(d*10)/10:"";
-  if(hasE)R.desn=Math.round(up);
-  $("f_dist").value=R.dist;$("f_desn").value=R.desn;save();
+function recalc(R){
+  var s=stats(R.track);R.dist=s.dist;if(s.desn!=="")R.desn=s.desn;
+  if($("f_dist")){$("f_dist").value=R.dist;$("f_desn").value=R.desn}
+  save();
 }
-function importGpx(e){
-  var f=e.target.files[0];if(!f)return;
-  var rd=new FileReader();
-  rd.onload=function(){
-    var x=new DOMParser().parseFromString(rd.result,"application/xml"),R=cur();
-    var pts=x.getElementsByTagName("trkpt");if(!pts.length)pts=x.getElementsByTagName("rtept");
-    if(!pts.length){alert("No se encontró ningún recorrido en el GPX.");return}
-    R.track=[].map.call(pts,function(q){var el=q.getElementsByTagName("ele")[0];return[+q.getAttribute("lat"),+q.getAttribute("lon"),el?+el.textContent:null]});
-    [].forEach.call(x.getElementsByTagName("wpt"),function(w){var n=w.getElementsByTagName("name")[0];var m={lat:+w.getAttribute("lat"),lon:+w.getAttribute("lon"),text:n?n.textContent:"Punto"};R.marks.push(m);addMark(m)});
-    recalc();drawLine(true);
+function setMode(m){
+  mode=mode===m?"":m;
+  if($("bDraw"))$("bDraw").className=mode==="draw"?"on":"";
+  if($("bNote"))$("bNote").className=mode==="note"?"on":"";
+  $("hint").textContent=mode==="draw"?"Pulsa en el mapa para ir añadiendo puntos al recorrido.":mode==="note"?"Pulsa en el mapa donde quieras dejar una anotación.":"Cambia de capa con el icono de arriba a la derecha del mapa.";
+}
+function openBig(i){
+  var R=D[p].towns[t].routes[i],ov=document.createElement("div");
+  ov.id="ov";
+  ov.innerHTML='<div class="ovbar"><strong>'+esc(R.name||"Ruta sin nombre")+'</strong><button id="bNote">Anotar</button><button id="oClose">Cerrar ✕</button></div><div id="bigmap"></div><p class="hint" id="hint"></p>';
+  document.body.appendChild(ov);mode="";
+  $("bNote").onclick=function(){setMode("note")};
+  $("oClose").onclick=function(){if(map){map.remove();map=null}mode="";ov.remove()};
+  mapInit("bigmap",R);setMode("");setMode("");
+}
+
+/* ---------- Ficha de ruta ---------- */
+function routeView(){
+  var R=D[p].towns[t].routes[r];
+  $("back").hidden=false;$("title").textContent=R.name||"Ruta sin nombre";$("sub").textContent=D[p].towns[t].name+" · "+D[p].name;$("tools").hidden=true;
+  $("view").onclick=null;
+  var dif=["Fácil","Media","Difícil"].map(function(x){return '<option'+(R.diff===x?" selected":"")+'>'+x+'</option>'}).join("");
+  $("view").innerHTML=
+   '<div class="grid"><div><label>Nombre</label><input id="f_name" value="'+esc(R.name)+'"></div><div><label>Dificultad</label><select id="f_diff">'+dif+'</select></div></div>'+
+   '<div class="grid3" style="margin-bottom:10px"><div><label>Distancia (km)</label><input id="f_dist" type="number" step="0.1" value="'+esc(R.dist)+'"></div><div><label>Desnivel + (m)</label><input id="f_desn" type="number" value="'+esc(R.desn)+'"></div><div><label>Fecha</label><input id="f_date" type="date" value="'+esc(R.date)+'"></div></div>'+
+   '<label>Notas</label><textarea id="f_notes" rows="3">'+esc(R.notes)+'</textarea>'+
+   '<div class="bar"><label class="btn">Cambiar GPX<input id="gpx" type="file" accept=".gpx" hidden></label><button id="bDraw">Trazar ruta</button><button id="bNote">Anotar</button><button id="bClear">Borrar trazado</button></div>'+
+   '<div id="map"></div><p class="hint" id="hint"></p>'+
+   '<p class="hint"><button class="del" id="delR" style="padding:0">Borrar esta ruta</button></p>';
+  ["name","diff","dist","desn","date","notes"].forEach(function(k){
+    $("f_"+k).onchange=function(){R[k]=this.value;save();if(k==="name")$("title").textContent=this.value||"Ruta sin nombre"};
+  });
+  $("delR").onclick=function(){if(confirm("¿Borrar esta ruta?")){D[p].towns[t].routes.splice(r,1);r=-1;save();render()}};
+  $("gpx").onchange=function(e){
+    var f=e.target.files[0];if(!f)return;
+    var rd=new FileReader();
+    rd.onload=function(){
+      var g=parseGpx(rd.result);if(!g){alert("No se encontró ningún recorrido en el GPX.");return}
+      R.track=g.track;g.marks.forEach(function(m){R.marks.push(m);addMark(m,R)});
+      if(!R.name&&g.name){R.name=g.name;$("f_name").value=g.name}
+      if(!R.date&&g.date){R.date=g.date;$("f_date").value=g.date}
+      recalc(R);drawLine(R,true);
+    };
+    rd.readAsText(f);
   };
-  rd.readAsText(f);
+  $("bDraw").onclick=function(){setMode("draw")};
+  $("bNote").onclick=function(){setMode("note")};
+  $("bClear").onclick=function(){if(confirm("¿Borrar el trazado?")){R.track=[];recalc(R);drawLine(R)}};
+  mapInit("map",R);setMode("");setMode("");
 }
 render();
 </script>
